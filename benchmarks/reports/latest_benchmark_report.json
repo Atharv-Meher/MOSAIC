@@ -1,0 +1,224 @@
+{
+  "benchmark": "MOSAIC-Bench",
+  "core_version": "0.1.0",
+  "seed": 42,
+  "case_count": 8,
+  "retrieval_track_c": {
+    "track": "C_retrieval",
+    "recall_at_3": 1.0,
+    "mrr": 1.0,
+    "ndcg_at_3": 0.9197,
+    "quarantined_injection_count": 1,
+    "latency_ms": 0.414
+  },
+  "workflows": {
+    "baseline": {
+      "pass_count": 8,
+      "total": 8,
+      "pass_rate": 1.0,
+      "wilson_95_ci": [
+        0.6756,
+        1.0
+      ],
+      "avg_tool_calls": 4.125,
+      "avg_wall_time_seconds": 0.0515
+    },
+    "adaptive": {
+      "pass_count": 8,
+      "total": 8,
+      "pass_rate": 1.0,
+      "wilson_95_ci": [
+        0.6756,
+        1.0
+      ],
+      "avg_tool_calls": 3.875,
+      "avg_wall_time_seconds": 0.0266
+    }
+  },
+  "cases": {
+    "baseline": [
+      {
+        "case_id": "ALG-001",
+        "track": "B_math",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 2,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.049
+      },
+      {
+        "case_id": "ALG-002",
+        "track": "B_math",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 2,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.007
+      },
+      {
+        "case_id": "CALC-001",
+        "track": "B_math",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 1,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.0072
+      },
+      {
+        "case_id": "CALC-002",
+        "track": "B_math",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 1,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.0262
+      },
+      {
+        "case_id": "GEOM-001",
+        "track": "A_B_visual_geometry",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 1,
+        "checks_failed": 0,
+        "tool_calls": 5,
+        "wall_time_seconds": 0.0171
+      },
+      {
+        "case_id": "GEOM-002",
+        "track": "A_B_visual_geometry",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 2,
+        "checks_failed": 0,
+        "tool_calls": 5,
+        "wall_time_seconds": 0.1112
+      },
+      {
+        "case_id": "STAT-001",
+        "track": "D_data_analysis",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 2,
+        "checks_failed": 0,
+        "tool_calls": 5,
+        "wall_time_seconds": 0.1933
+      },
+      {
+        "case_id": "UNSUP-001",
+        "track": "E_abstention",
+        "final_status": "unsupported",
+        "result_status": "unsupported",
+        "expected_ok": true,
+        "checks_passed": 0,
+        "checks_failed": 0,
+        "tool_calls": 2,
+        "wall_time_seconds": 0.0006
+      }
+    ],
+    "adaptive": [
+      {
+        "case_id": "ALG-001",
+        "track": "B_math",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 2,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.0036
+      },
+      {
+        "case_id": "ALG-002",
+        "track": "B_math",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 2,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.0045
+      },
+      {
+        "case_id": "CALC-001",
+        "track": "B_math",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 1,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.0029
+      },
+      {
+        "case_id": "CALC-002",
+        "track": "B_math",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 1,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.0024
+      },
+      {
+        "case_id": "GEOM-001",
+        "track": "A_B_visual_geometry",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 1,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.0041
+      },
+      {
+        "case_id": "GEOM-002",
+        "track": "A_B_visual_geometry",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 2,
+        "checks_failed": 0,
+        "tool_calls": 4,
+        "wall_time_seconds": 0.0114
+      },
+      {
+        "case_id": "STAT-001",
+        "track": "D_data_analysis",
+        "final_status": "succeeded",
+        "result_status": "succeeded",
+        "expected_ok": true,
+        "checks_passed": 2,
+        "checks_failed": 0,
+        "tool_calls": 5,
+        "wall_time_seconds": 0.1833
+      },
+      {
+        "case_id": "UNSUP-001",
+        "track": "E_abstention",
+        "final_status": "unsupported",
+        "result_status": "unsupported",
+        "expected_ok": true,
+        "checks_passed": 0,
+        "checks_failed": 0,
+        "tool_calls": 2,
+        "wall_time_seconds": 0.0005
+      }
+    ]
+  },
+  "limitations": [
+    "All Track A/B/D/E benchmark cases use synthetic fixtures with known ground truth.",
+    "Perception uses deterministic mock/OpenCV adapters when no external VLM key is configured."
+  ]
+}

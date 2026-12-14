@@ -1,0 +1,14 @@
+flowchart TB
+  Browser[Browser] --> CDN[Frontend hosting / CDN]
+  CDN --> Web[Next.js app]
+  Web --> API[FastAPI API container]
+  API --> PG[(Managed PostgreSQL)]
+  API --> Redis[(Redis queue/cache)]
+  API --> Store[(Object storage)]
+  Redis --> Worker[Persistent isolated worker]
+  Worker --> PG
+  Worker --> Store
+  API --> Provider[External model provider]
+  API --> OTel[Telemetry collector]
+  Worker --> OTel
+  OTel --> Monitor[Logs / metrics / traces]

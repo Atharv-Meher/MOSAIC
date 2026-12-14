@@ -1,0 +1,33 @@
+sequenceDiagram
+  autonumber
+  participant O as Orchestrator
+  participant IR as IR Compiler
+  participant R as RetrievalOS
+  participant C as Tool Controller
+  participant S as Solver
+  participant V as Verifier
+  participant DB as Run Store
+  O->>IR: Compile extracted observations
+  IR-->>O: Typed Mathematical IR + validation
+  O->>DB: Persist IR version
+  O->>R: Retrieve evidence using IR context
+  R-->>O: Ranked evidence bundle + provenance
+  O->>C: Select next operation under budget
+  C-->>O: Approved tool plan
+  O->>S: Execute symbolic/numerical operation
+  S-->>O: Candidate result + diagnostics
+  O->>V: Independently verify candidate
+  V-->>O: Checks and status
+  alt Checks passed
+    O->>DB: Persist result as verified/partially verified
+  else Checks failed and budget remains
+    O->>C: Request bounded recovery action
+    C-->>O: Alternative retrieval or solver action
+    O->>S: Re-execute with revised input/method
+    S-->>O: Revised candidate
+    O->>V: Verify revised candidate
+    V-->>O: Final checks
+    O->>DB: Persist status and failure history
+  else No safe recovery
+    O->>DB: Persist inconclusive/needs_input/unsupported
+  end

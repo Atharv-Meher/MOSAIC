@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.db
+.env
+.mosaic_storage/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/tsconfig.tsbuildinfo
+dist/
+build/
+*.egg-info/

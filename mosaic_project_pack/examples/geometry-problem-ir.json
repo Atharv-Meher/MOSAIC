@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "problem_id": "2f7f6f22-5c86-4fd2-8fc3-2d07d286e1cc",
+  "domain": "geometry",
+  "variables": [
+    {"id":"x_A","symbol":"x_A","kind":"real","unit":null,"domain":"real","value":null,"provenance":{"origin":"inferred","confidence":0.96}},
+    {"id":"y_A","symbol":"y_A","kind":"real","unit":null,"domain":"real","value":null,"provenance":{"origin":"inferred","confidence":0.96}},
+    {"id":"x_B","symbol":"x_B","kind":"real","unit":null,"domain":"real","value":null,"provenance":{"origin":"inferred","confidence":0.96}},
+    {"id":"y_B","symbol":"y_B","kind":"real","unit":null,"domain":"real","value":null,"provenance":{"origin":"inferred","confidence":0.96}},
+    {"id":"x_C","symbol":"x_C","kind":"real","unit":null,"domain":"real","value":null,"provenance":{"origin":"inferred","confidence":0.96}},
+    {"id":"y_C","symbol":"y_C","kind":"real","unit":null,"domain":"real","value":null,"provenance":{"origin":"inferred","confidence":0.96}}
+  ],
+  "expressions": [],
+  "entities": [
+    {"id":"A","type":"point","label":"A","attributes":{},"geometry":{"coordinate_frame":"normalized_image","x":"x_A","y":"y_A"},"provenance":{"origin":"perceived","confidence":0.96}},
+    {"id":"B","type":"point","label":"B","attributes":{},"geometry":{"coordinate_frame":"normalized_image","x":"x_B","y":"y_B"},"provenance":{"origin":"perceived","confidence":0.96}},
+    {"id":"C","type":"point","label":"C","attributes":{},"geometry":{"coordinate_frame":"normalized_image","x":"x_C","y":"y_C"},"provenance":{"origin":"perceived","confidence":0.95}}
+  ],
+  "relations": [
+    {"id":"rel-1","type":"equals","subjects":["length_AB","length_AC"],"object":null,"provenance":{"origin":"explicit","note":"User-stated equal sides"}}
+  ],
+  "constraints": [
+    {"id":"c-1","expression":"(x_A-x_B)^2+(y_A-y_B)^2-(x_A-x_C)^2-(y_A-y_C)^2","sense":"eq","tolerance":1e-8,"provenance":{"origin":"explicit"}}
+  ],
+  "assumptions": [],
+  "unknowns": ["angle_BAC"],
+  "evidence_refs": [],
+  "validation": {"status":"needs_review","issues":[{"code":"MISSING_RELATIONS","message":"Example fixture requires additional constraints before a unique solution can be claimed."}]}
+}

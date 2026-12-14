@@ -1,0 +1,34 @@
+{
+  "manifest_version": "1.0",
+  "benchmark_name": "MOSAIC-Bench",
+  "datasets": [
+    {
+      "id": "mosaic-synthetic-algebra-v1",
+      "track": "Track B - Symbolic Mathematics",
+      "license": "CC0-1.0 (Generated synthetic)",
+      "split": "test",
+      "description": "Exact linear, quadratic, and calculus tasks with symbolic and numerical ground truth."
+    },
+    {
+      "id": "mosaic-synthetic-geometry-v1",
+      "track": "Track A/B - Visual Euclidean Geometry",
+      "license": "CC0-1.0 (Generated synthetic)",
+      "split": "test",
+      "description": "Programmatically rendered PNG triangles and coordinate/constraint systems."
+    },
+    {
+      "id": "mosaic-synthetic-regression-v1",
+      "track": "Track D - Statistical Data Analysis",
+      "license": "CC0-1.0 (Generated synthetic)",
+      "split": "test",
+      "description": "Controlled linear data generating processes with Gaussian noise and known parameters."
+    },
+    {
+      "id": "mosaic-retrieval-adversarial-v1",
+      "track": "Track C - Retrieval & Security",
+      "license": "CC0-1.0 (Generated synthetic)",
+      "split": "test",
+      "description": "Labelled equation/text spans plus prompt-injection quarantine fixtures."
+    }
+  ]
+}

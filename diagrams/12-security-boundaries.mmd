@@ -1,0 +1,26 @@
+flowchart TB
+  subgraph Untrusted[Untrusted zone]
+    Browser[Browser]
+    Upload[Uploaded PDF/image/CSV]
+    Retrieved[Retrieved document content]
+  end
+  subgraph TrustedApp[Application policy zone]
+    API[API authentication and validation]
+    Policy[Tool policy and budget enforcement]
+    DB[(Database with tenant scoping)]
+  end
+  subgraph Restricted[Restricted execution zone]
+    Worker[Ephemeral non-root worker]
+    Allow[Allow-listed parsers and solvers]
+  end
+  subgraph External[External provider boundary]
+    Model[Model provider API]
+  end
+  Browser --> API
+  Upload --> API
+  Retrieved --> Policy
+  API --> DB
+  API --> Policy
+  Policy --> Worker
+  Worker --> Allow
+  Policy --> Model

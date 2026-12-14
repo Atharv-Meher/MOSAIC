@@ -1,0 +1,284 @@
+openapi: 3.1.0
+info:
+  title: MOSAIC API
+  version: 1.0.0
+  description: API for workspaces, artifacts, problems, asynchronous runs and verified results.
+servers:
+  - url: https://api.example.com/api/v1
+    description: Replace with deployed API URL
+security:
+  - bearerAuth: []
+paths:
+  /workspaces:
+    post:
+      summary: Create workspace
+      operationId: createWorkspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        '201':
+          description: Workspace created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    get:
+      summary: List current user's workspaces
+      operationId: listWorkspaces
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Workspace list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Workspace' } }
+                  next_cursor: { type: [string, 'null'] }
+  /artifacts:
+    post:
+      summary: Upload an artifact
+      operationId: uploadArtifact
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                purpose: { type: string, enum: [problem_input, reference, dataset, other] }
+      responses:
+        '201':
+          description: Artifact stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Artifact' }
+        '413': { description: File exceeds configured limit }
+        '415': { description: Unsupported file type }
+  /problems:
+    post:
+      summary: Create a problem
+      operationId: createProblem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspace_id, instruction, artifact_ids]
+              properties:
+                workspace_id: { type: string, format: uuid }
+                instruction: { type: string, minLength: 1, maxLength: 10000 }
+                artifact_ids: { type: array, items: { type: string, format: uuid }, maxItems: 10 }
+                requested_domain: { type: string, enum: [geometry, algebra, calculus, linear_algebra, statistics, optimization, scientific, auto] }
+      responses:
+        '201':
+          description: Problem created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /problems/{problem_id}/runs:
+    post:
+      summary: Start asynchronous reasoning run
+      operationId: createRun
+      parameters:
+        - in: path
+          name: problem_id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: false
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                workflow: { type: string, enum: [baseline, adaptive], default: baseline }
+                budget:
+                  type: object
+                  properties:
+                    max_wall_time_seconds: { type: integer, minimum: 5, maximum: 900, default: 180 }
+                    max_model_calls: { type: integer, minimum: 0, maximum: 30, default: 5 }
+                    max_tool_calls: { type: integer, minimum: 1, maximum: 100, default: 20 }
+                    max_retrieval_iterations: { type: integer, minimum: 0, maximum: 10, default: 3 }
+      responses:
+        '202':
+          description: Run queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '409': { description: Idempotency key conflicts with another request }
+        '429': { description: User or system budget exceeded }
+  /runs/{run_id}:
+    get:
+      summary: Get run status
+      operationId: getRun
+      parameters:
+        - in: path
+          name: run_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Run status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Run' }
+        '404': { description: Run not found or not accessible }
+  /runs/{run_id}/events:
+    get:
+      summary: Get ordered run events
+      operationId: getRunEvents
+      parameters:
+        - in: path
+          name: run_id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: after_sequence
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Events after sequence
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/RunEvent' } }
+  /runs/{run_id}/result:
+    get:
+      summary: Get final result envelope
+      operationId: getRunResult
+      parameters:
+        - in: path
+          name: run_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Result envelope
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+        '202': { description: Run has not completed }
+  /runs/{run_id}/cancel:
+    post:
+      summary: Request cancellation
+      operationId: cancelRun
+      parameters:
+        - in: path
+          name: run_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202': { description: Cancellation requested }
+  /health/live:
+    get:
+      security: []
+      summary: Liveness check
+      responses:
+        '200': { description: Process is alive }
+  /health/ready:
+    get:
+      security: []
+      summary: Readiness check
+      responses:
+        '200': { description: Dependencies are ready }
+        '503': { description: One or more dependencies unavailable }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Workspace:
+      type: object
+      required: [id, name, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+    Artifact:
+      type: object
+      required: [id, filename, media_type, size_bytes, sha256, status]
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string }
+        media_type: { type: string }
+        size_bytes: { type: integer }
+        sha256: { type: string }
+        status: { type: string, enum: [validated, rejected, processing] }
+    Problem:
+      type: object
+      required: [id, workspace_id, instruction, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        instruction: { type: string }
+        created_at: { type: string, format: date-time }
+    Run:
+      type: object
+      required: [id, problem_id, status, workflow, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        problem_id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, ingesting, perceiving, validating_ir, planning, retrieving, executing, verifying, needs_input, succeeded, unsupported, inconclusive, failed, cancelled] }
+        workflow: { type: string, enum: [baseline, adaptive] }
+        created_at: { type: string, format: date-time }
+        trace_id: { type: string }
+    RunEvent:
+      type: object
+      required: [event_id, run_id, sequence, type, occurred_at, payload]
+      properties:
+        event_id: { type: string, format: uuid }
+        run_id: { type: string, format: uuid }
+        sequence: { type: integer }
+        type: { type: string }
+        occurred_at: { type: string, format: date-time }
+        payload: { type: object }
+    Result:
+      type: object
+      required: [run_id, status, summary, outputs, verification, limitations]
+      properties:
+        run_id: { type: string, format: uuid }
+        status: { type: string, enum: [succeeded, partially_verified, inconclusive, unsupported, failed] }
+        summary: { type: string }
+        outputs: { type: array, items: { type: object } }
+        evidence: { type: array, items: { type: object } }
+        verification: { type: array, items: { type: object } }
+        limitations: { type: array, items: { type: string } }
+        metrics: { type: object }
+        trace_id: { type: string }
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: object }
+        request_id: { type: string }

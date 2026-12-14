@@ -1,0 +1,45 @@
+flowchart TB
+  subgraph Client[Client layer]
+    Browser[Browser]
+    Next[Next.js UI]
+    Browser --> Next
+  end
+  subgraph Application[Application layer]
+    API[FastAPI]
+    Auth[Auth and authorization]
+    Orchestrator[Workflow orchestrator]
+    API --> Auth
+    Auth --> Orchestrator
+  end
+  subgraph Workers[Compute layer]
+    Queue[(Redis queue)]
+    Worker[Isolated worker]
+    Perception[Perception adapters]
+    Retrieval[Retrieval engine]
+    Math[Symbolic and numerical engines]
+    Verify[Verifier]
+    Queue --> Worker
+    Worker --> Perception
+    Worker --> Retrieval
+    Worker --> Math
+    Worker --> Verify
+  end
+  subgraph Data[Data layer]
+    PG[(PostgreSQL + pgvector)]
+    Object[(Object storage)]
+  end
+  subgraph External[External systems]
+    VLM[Vision-language model]
+    Embed[Embedding provider]
+    OTel[OpenTelemetry backend]
+  end
+  Next --> API
+  API --> PG
+  API --> Object
+  Orchestrator --> Queue
+  Orchestrator --> VLM
+  Retrieval --> Embed
+  Worker --> PG
+  Worker --> Object
+  API --> OTel
+  Worker --> OTel

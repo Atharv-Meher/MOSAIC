@@ -1,0 +1,12 @@
+flowchart LR
+  Data[Dataset + card] --> Validate[Schema, quality, license checks]
+  Validate --> Split[Train / validation / test]
+  Split --> Train[Train or fine-tune]
+  Train --> Eval[Benchmark + calibration]
+  Eval --> Gate{Release gates pass?}
+  Gate -->|No| Diagnose[Error analysis and data review]
+  Diagnose --> Train
+  Gate -->|Yes| Register[Register model and artifact]
+  Register --> Stage[Staging and shadow evaluation]
+  Stage --> Promote[Promote or rollback]
+  Promote --> Monitor[Monitor drift, latency and quality]
