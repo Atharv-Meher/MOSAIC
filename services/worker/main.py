@@ -11,6 +11,7 @@ from mosaic_core.config import get_settings
 from mosaic_core.domain.models import RunStatus
 from mosaic_core.ingestion.storage import LocalObjectStorage
 from mosaic_core.observability.telemetry import get_logger
+from mosaic_core.orchestration.queue import dequeue_run_id
 from mosaic_core.persistence.db import create_db_engine, init_db
 from mosaic_core.persistence.models import RunRow
 from services.worker.processor import process_run, reconcile_stale_runs
@@ -47,16 +48,17 @@ def main() -> None:
                 logger.warning(f"Reconciled {len(reconciled)} stale run(s)")
             last_reconcile = now
 
-        next_run_id: str | None = None
-        with session_factory() as db:
-            row = db.scalars(
-                select(RunRow)
-                .where(RunRow.status == RunStatus.QUEUED.value)
-                .order_by(RunRow.created_at.asc())
-                .limit(1)
-            ).first()
-            if row is not None:
-                next_run_id = row.id
+        next_run_id = dequeue_run_id(settings.redis_url, timeout_seconds=1)
+        if not next_run_id:
+            with session_factory() as db:
+                row = db.scalars(
+                    select(RunRow)
+                    .where(RunRow.status == RunStatus.QUEUED.value)
+                    .order_by(RunRow.created_at.asc())
+                    .limit(1)
+                ).first()
+                if row is not None:
+                    next_run_id = row.id
 
         if next_run_id:
             try:

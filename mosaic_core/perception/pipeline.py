@@ -246,6 +246,89 @@ def _parse_instruction_math(instruction: str) -> dict[str, Any]:
     }
 
 
+def _merge_vlm_content(
+    content: dict[str, Any],
+    *,
+    artifact_id: UUID,
+    provider: str,
+    result: PerceptionResult,
+) -> None:
+    """Validate and merge structured VLM perception output into PerceptionResult."""
+    existing_ids = {e["id"]: e for e in result.extracted_entities}
+    for ent in content.get("entities", []) if isinstance(content.get("entities"), list) else []:
+        if not isinstance(ent, dict) or not isinstance(ent.get("id"), str) or not isinstance(ent.get("type"), str):
+            continue
+        eid = ent["id"].strip()
+        if not eid:
+            continue
+        ev = EvidenceItem(
+            artifact_id=artifact_id,
+            kind=EvidenceKind.IMAGE_REGION,
+            origin=EvidenceOrigin.INFERRED,
+            content=ent,
+            confidence=float(ent["confidence"]) if isinstance(ent.get("confidence"), (int, float)) else 0.75,
+            extractor=provider,
+        )
+        result.new_evidence.append(ev)
+        merged = {
+            "id": eid,
+            "type": ent["type"],
+            "label": str(ent.get("label") or eid),
+            "attributes": ent.get("attributes") if isinstance(ent.get("attributes"), dict) else {},
+            "geometry": ent.get("geometry") if isinstance(ent.get("geometry"), dict) else None,
+            "evidence_id": str(ev.evidence_id),
+            "confidence": ev.confidence,
+        }
+        if eid in existing_ids:
+            # Prefer explicit/VLM cartesian geometry over anonymous normalized contour defaults
+            if merged["geometry"]:
+                existing_ids[eid].update(merged)
+        else:
+            existing_ids[eid] = merged
+            result.extracted_entities.append(merged)
+
+    for rel in content.get("relations", []) if isinstance(content.get("relations"), list) else []:
+        if isinstance(rel, dict) and isinstance(rel.get("type"), str) and isinstance(rel.get("subjects"), list) and len(rel["subjects"]) >= 2:
+            result.extracted_relations.append(
+                {
+                    "type": rel["type"],
+                    "subjects": [str(s) for s in rel["subjects"]],
+                    "object": rel.get("object"),
+                    "confidence": float(rel["confidence"]) if isinstance(rel.get("confidence"), (int, float)) else 0.75,
+                    "note": str(rel.get("note") or f"Extracted by {provider}"),
+                }
+            )
+
+    seen_latex = {e.get("latex") for e in result.extracted_expressions}
+    for exp in content.get("expressions", []) if isinstance(content.get("expressions"), list) else []:
+        if isinstance(exp, dict) and isinstance(exp.get("latex"), str) and exp["latex"].strip() not in seen_latex:
+            latex = exp["latex"].strip()
+            seen_latex.add(latex)
+            result.extracted_expressions.append(
+                {
+                    "latex": latex,
+                    "normalized": str(exp.get("normalized") or latex.replace("^", "**")),
+                    "expression_type": str(exp.get("expression_type") or "equation"),
+                    "confidence": float(exp["confidence"]) if isinstance(exp.get("confidence"), (int, float)) else 0.75,
+                }
+            )
+
+    seen_vars = {v["id"] for v in result.extracted_variables}
+    for var in content.get("variables", []) if isinstance(content.get("variables"), list) else []:
+        if isinstance(var, dict) and isinstance(var.get("symbol"), str):
+            vid = str(var.get("id") or var["symbol"])
+            if vid not in seen_vars:
+                seen_vars.add(vid)
+                result.extracted_variables.append(
+                    {
+                        "id": vid,
+                        "symbol": var["symbol"],
+                        "kind": str(var.get("kind") or "real"),
+                        "value": var.get("value"),
+                    }
+                )
+
+
 def perceive_inputs(
     *,
     instruction: str,
@@ -329,15 +412,35 @@ def perceive_inputs(
                 )
 
             if allow_model_call and model_adapter.capabilities().get("vision"):
+                vlm_schema = {
+                    "type": "object",
+                    "properties": {
+                        "entities": {"type": "array"},
+                        "relations": {"type": "array"},
+                        "expressions": {"type": "array"},
+                        "variables": {"type": "array"},
+                    },
+                }
                 resp = model_adapter.generate_structured(
-                    prompt=f"Extract mathematical diagram entities and relations for: {instruction}",
-                    schema={"type": "object"},
+                    prompt=(
+                        "Extract mathematical diagram entities (id, type, label, geometry), "
+                        "relations (type, subjects, object), expressions (latex, expression_type), "
+                        f"and variables (id, symbol, value) as JSON for: {instruction}"
+                    ),
+                    schema=vlm_schema,
                     image_bytes=data,
                     image_media_type=artifact.media_type,
                 )
                 result.model_calls_used += 1
                 if resp.error:
                     result.notes.append(f"VLM adapter warning: {resp.error}")
+                elif isinstance(resp.content, dict):
+                    _merge_vlm_content(
+                        resp.content,
+                        artifact_id=artifact.id,
+                        provider=f"{resp.provider}:{resp.model_id}",
+                        result=result,
+                    )
 
     # Also inspect PDF equation evidence items
     for ev in existing_evidence:

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from mosaic_core.config import Settings
@@ -65,13 +65,28 @@ def process_run(
         run_row = db.get(RunRow, run_id)
         if run_row is None:
             raise ValueError(f"Run {run_id} not found")
-        if run_row.status not in (RunStatus.QUEUED.value, RunStatus.NEEDS_INPUT.value):
+        if run_row.status != RunStatus.QUEUED.value:
             return RunStatus(run_row.status)
         if run_row.cancel_requested:
-            run_row.status = RunStatus.CANCELLED.value
-            run_row.completed_at = utc_now()
+            db.execute(
+                update(RunRow)
+                .where(RunRow.id == run_id, RunRow.status == RunStatus.QUEUED.value)
+                .values(status=RunStatus.CANCELLED.value, completed_at=utc_now())
+            )
             db.commit()
             return RunStatus.CANCELLED
+
+        # Atomically claim the queued run so multiple workers cannot race
+        claim = db.execute(
+            update(RunRow)
+            .where(RunRow.id == run_id, RunRow.status == RunStatus.QUEUED.value)
+            .values(status=RunStatus.INGESTING.value, started_at=utc_now())
+        )
+        db.commit()
+        if claim.rowcount == 0:
+            db.refresh(run_row)
+            return RunStatus(run_row.status)
+        db.refresh(run_row)
 
         problem_row = db.get(ProblemRow, run_row.problem_id)
         if problem_row is None:
@@ -131,7 +146,11 @@ def process_run(
             cancel_requested=run_row.cancel_requested,
             created_at=run_row.created_at,
         )
-        ir_override = run_row.ir_json if run_row.status == RunStatus.NEEDS_INPUT.value else None
+        ir_override = (
+            run_row.ir_json
+            if (run_row.ir_json and run_row.ir_json.get("validation", {}).get("status") == "valid")
+            else None
+        )
         # Clear prior run events/checks only when resuming from needs_input? Keep sequence monotonic!
         existing_max_seq = (
             db.scalars(

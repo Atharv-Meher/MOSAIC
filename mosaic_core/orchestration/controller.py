@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import json
 import time
 from dataclasses import dataclass, field
@@ -369,35 +370,37 @@ class WorkflowOrchestrator:
                 },
             )
 
-            # 5. RETRIEVING
-            if should_retrieve and budget.budget.max_retrieval_iterations > 0:
-                transition(RunStatus.RETRIEVING)
+            def _run_retrieval(top_k: int) -> None:
+                nonlocal retrieved_evidence_dicts
                 budget.consume_retrieval_iteration()
-                bundle = record_tool(
+                bundle_box: list[Any] = []
+
+                def _exec_retrieve() -> dict[str, Any]:
+                    b = retrieve_evidence(
+                        query=ctx.problem.instruction,
+                        problem_ir=ir,
+                        corpus=evidence_items,
+                        model_adapter=ctx.model_adapter,
+                        top_k=top_k,
+                    )
+                    bundle_box.append(b)
+                    return {
+                        "candidate_count": len(b.candidates),
+                        "sufficient": b.sufficient,
+                        "quarantined_count": b.quarantined_count,
+                    }
+
+                record_tool(
                     "retrieve_evidence",
-                    {"query": ctx.problem.instruction[:200], "corpus_size": len(evidence_items)},
-                    lambda: {
-                        "candidates": [c.__dict__ for c in retrieve_evidence(
-                            query=ctx.problem.instruction,
-                            problem_ir=ir,
-                            corpus=evidence_items,
-                            model_adapter=ctx.model_adapter,
-                        ).candidates],
-                        "sufficient": True,
-                    },
+                    {"query": ctx.problem.instruction[:200], "corpus_size": len(evidence_items), "top_k": top_k},
+                    _exec_retrieve,
                 )
-                # Also get full RetrievalBundle diagnostics
-                full_bundle = retrieve_evidence(
-                    query=ctx.problem.instruction,
-                    problem_ir=ir,
-                    corpus=evidence_items,
-                    model_adapter=ctx.model_adapter,
-                )
+                full_bundle = bundle_box[0]
                 retrieved_evidence_dicts = [c.__dict__ for c in full_bundle.candidates]
                 if full_bundle.quarantined_count > 0:
-                    limitations.append(
-                        f"Quarantined {full_bundle.quarantined_count} evidence segment(s) containing prompt-injection instructions."
-                    )
+                    msg = f"Quarantined {full_bundle.quarantined_count} evidence segment(s) containing prompt-injection instructions."
+                    if msg not in limitations:
+                        limitations.append(msg)
                 emit(
                     "retrieval.completed",
                     {
@@ -408,58 +411,45 @@ class WorkflowOrchestrator:
                     },
                 )
 
-            # 6. EXECUTING
-            transition(RunStatus.EXECUTING)
-            if abort_if_cancelled():
-                return self._build_cancelled(run, ctx.problem, ir, evidence_items, tool_calls, events, result_artifacts, budget)
+            def _solve_with_timeout(target_solver: Any, target_ir: dict[str, Any]) -> dict[str, Any]:
+                remaining = max(0.5, budget.budget.max_wall_time_seconds - budget.elapsed_seconds())
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    fut = pool.submit(target_solver.solve, target_ir, budget=run.budget.model_dump())
+                    try:
+                        return fut.result(timeout=remaining)
+                    except FuturesTimeoutError as exc:
+                        raise BudgetExhaustedError(
+                            f"Solver wall-clock timeout exceeded ({budget.budget.max_wall_time_seconds}s)"
+                        ) from exc
 
-            solver_ir = dict(ir)
-            solver_ir["_instruction"] = ctx.problem.instruction
-            for art, raw_bytes in ctx.artifacts:
-                if art.media_type == "text/csv":
-                    solver_ir["_csv_bytes"] = raw_bytes
-                    break
+            # 5. RETRIEVING (initial pass)
+            if should_retrieve and budget.budget.max_retrieval_iterations > 0:
+                transition(RunStatus.RETRIEVING)
+                _run_retrieval(top_k=5)
 
-            solver = select_solver(solver_ir)
-            if solver is None:
-                transition(RunStatus.UNSUPPORTED)
-                limitations.append(f"No solver registered for domain '{ir.get('domain')}'.")
-                return self._finalize(
-                    run=run,
-                    problem=ctx.problem,
-                    final_status=RunStatus.UNSUPPORTED,
-                    result_status=ResultStatus.UNSUPPORTED,
-                    summary=f"Unsupported mathematical domain '{ir.get('domain')}'.",
-                    ir=ir,
-                    evidence_items=evidence_items,
-                    retrieved_evidence=retrieved_evidence_dicts,
-                    solver_output={},
-                    checks=[],
-                    limitations=limitations,
-                    tool_calls=tool_calls,
-                    events=events,
-                    result_artifacts=result_artifacts,
-                    budget=budget,
-                    storage=ctx.storage,
-                    model_adapter=ctx.model_adapter,
-                    emit=emit,
-                )
+            # 6-7. EXECUTING -> VERIFYING with bounded REPLANNING loop
+            while True:
+                transition(RunStatus.EXECUTING)
+                if abort_if_cancelled():
+                    return self._build_cancelled(run, ctx.problem, ir, evidence_items, tool_calls, events, result_artifacts, budget)
 
-            solver_issues = solver.validate_input(solver_ir)
-            if solver_issues:
-                # If PDF-only scientific problem with equations extracted, try symbolic algebra on extracted equations
-                if ir.get("domain") == "scientific" and ir.get("expressions"):
-                    solver_ir["domain"] = "algebra"
-                    solver = select_solver(solver_ir)
-                else:
+                solver_ir = dict(ir)
+                solver_ir["_instruction"] = ctx.problem.instruction
+                for art, raw_bytes in ctx.artifacts:
+                    if art.media_type == "text/csv":
+                        solver_ir["_csv_bytes"] = raw_bytes
+                        break
+
+                solver = select_solver(solver_ir)
+                if solver is None:
                     transition(RunStatus.UNSUPPORTED)
-                    limitations.extend([iss["message"] for iss in solver_issues])
+                    limitations.append(f"No solver registered for domain '{ir.get('domain')}'.")
                     return self._finalize(
                         run=run,
                         problem=ctx.problem,
                         final_status=RunStatus.UNSUPPORTED,
                         result_status=ResultStatus.UNSUPPORTED,
-                        summary="Input missing required structured mathematical elements for solver.",
+                        summary=f"Unsupported mathematical domain '{ir.get('domain')}'.",
                         ir=ir,
                         evidence_items=evidence_items,
                         retrieved_evidence=retrieved_evidence_dicts,
@@ -475,78 +465,126 @@ class WorkflowOrchestrator:
                         emit=emit,
                     )
 
-            tool_name = (
-                "solve_constraints"
-                if solver.name == "geometry_constraint_solver"
-                else ("fit_regression" if solver.name == "sklearn_scipy_statistics_solver" else "solve_symbolic")
-            )
-            solver_output = record_tool(
-                tool_name,
-                {"domain": solver_ir["domain"], "solver": solver.name},
-                lambda: solver.solve(solver_ir, budget=run.budget.model_dump()),
-            )
+                solver_issues = solver.validate_input(solver_ir)
+                if solver_issues:
+                    # If PDF-only scientific problem with equations extracted, try symbolic algebra on extracted equations
+                    if ir.get("domain") == "scientific" and ir.get("expressions"):
+                        solver_ir["domain"] = "algebra"
+                        solver = select_solver(solver_ir)
+                    else:
+                        transition(RunStatus.UNSUPPORTED)
+                        limitations.extend([iss["message"] for iss in solver_issues])
+                        return self._finalize(
+                            run=run,
+                            problem=ctx.problem,
+                            final_status=RunStatus.UNSUPPORTED,
+                            result_status=ResultStatus.UNSUPPORTED,
+                            summary="Input missing required structured mathematical elements for solver.",
+                            ir=ir,
+                            evidence_items=evidence_items,
+                            retrieved_evidence=retrieved_evidence_dicts,
+                            solver_output={},
+                            checks=[],
+                            limitations=limitations,
+                            tool_calls=tool_calls,
+                            events=events,
+                            result_artifacts=result_artifacts,
+                            budget=budget,
+                            storage=ctx.storage,
+                            model_adapter=ctx.model_adapter,
+                            emit=emit,
+                        )
 
-            # Store plot / CSV artifacts produced by StatisticsSolver
-            produced_arts = solver_output.pop("_artifacts", {})
-            if produced_arts.get("plot_png"):
-                key, sha, size = ctx.storage.put_bytes(
-                    namespace="results",
-                    owner_id=run.owner_id,
-                    extension="png",
-                    data=produced_arts["plot_png"],
+                tool_name = (
+                    "solve_constraints"
+                    if solver.name == "geometry_constraint_solver"
+                    else ("fit_regression" if solver.name == "sklearn_scipy_statistics_solver" else "solve_symbolic")
                 )
-                result_artifacts.append(
-                    ResultArtifactRecord(
-                        run_id=run.id,
-                        kind="plot",
-                        filename="diagnostic_plot.png",
-                        media_type="image/png",
-                        storage_key=key,
-                        sha256=sha,
-                        size_bytes=size,
+                solver_output = record_tool(
+                    tool_name,
+                    {"domain": solver_ir["domain"], "solver": solver.name},
+                    lambda: _solve_with_timeout(solver, solver_ir),
+                )
+
+                # Store plot / CSV artifacts produced by StatisticsSolver (keep latest attempt)
+                result_artifacts.clear()
+                produced_arts = solver_output.pop("_artifacts", {})
+                if produced_arts.get("plot_png"):
+                    key, sha, size = ctx.storage.put_bytes(
+                        namespace="results",
+                        owner_id=run.owner_id,
+                        extension="png",
+                        data=produced_arts["plot_png"],
                     )
-                )
-            if produced_arts.get("table_csv"):
-                key, sha, size = ctx.storage.put_bytes(
-                    namespace="results",
-                    owner_id=run.owner_id,
-                    extension="csv",
-                    data=produced_arts["table_csv"],
-                )
-                result_artifacts.append(
-                    ResultArtifactRecord(
-                        run_id=run.id,
-                        kind="table_csv",
-                        filename="test_predictions.csv",
-                        media_type="text/csv",
-                        storage_key=key,
-                        sha256=sha,
-                        size_bytes=size,
+                    result_artifacts.append(
+                        ResultArtifactRecord(
+                            run_id=run.id,
+                            kind="plot",
+                            filename="diagnostic_plot.png",
+                            media_type="image/png",
+                            storage_key=key,
+                            sha256=sha,
+                            size_bytes=size,
+                        )
                     )
+                if produced_arts.get("table_csv"):
+                    key, sha, size = ctx.storage.put_bytes(
+                        namespace="results",
+                        owner_id=run.owner_id,
+                        extension="csv",
+                        data=produced_arts["table_csv"],
+                    )
+                    result_artifacts.append(
+                        ResultArtifactRecord(
+                            run_id=run.id,
+                            kind="table_csv",
+                            filename="test_predictions.csv",
+                            media_type="text/csv",
+                            storage_key=key,
+                            sha256=sha,
+                            size_bytes=size,
+                        )
+                    )
+
+                # 7. VERIFYING
+                transition(RunStatus.VERIFYING)
+                checks = verify_solution(problem_ir=solver_ir, solver_output=solver_output)
+                record_tool(
+                    "verify_solution",
+                    {"check_count": len(checks)},
+                    lambda: {"checks": [c.model_dump(mode="json") for c in checks]},
+                )
+                emit(
+                    "verification.completed",
+                    {
+                        "checks": [
+                            {"type": c.check_type, "status": c.status.value, "method": c.method}
+                            for c in checks
+                        ]
+                    },
                 )
 
-            # 7. VERIFYING
-            transition(RunStatus.VERIFYING)
-            checks = verify_solution(problem_ir=solver_ir, solver_output=solver_output)
-            record_tool(
-                "verify_solution",
-                {"check_count": len(checks)},
-                lambda: {"checks": [c.model_dump(mode="json") for c in checks]},
-            )
-            emit(
-                "verification.completed",
-                {
-                    "checks": [
-                        {"type": c.check_type, "status": c.status.value, "method": c.method}
-                        for c in checks
-                    ]
-                },
-            )
+                has_failed = any(c.status == VerificationStatus.FAILED for c in checks)
+                has_passed = any(c.status == VerificationStatus.PASSED for c in checks)
+                has_inconclusive = any(c.status == VerificationStatus.INCONCLUSIVE for c in checks)
 
-            # Determine final status honestly without collapsing inconclusive into passed
-            has_failed = any(c.status == VerificationStatus.FAILED for c in checks)
-            has_passed = any(c.status == VerificationStatus.PASSED for c in checks)
-            has_inconclusive = any(c.status == VerificationStatus.INCONCLUSIVE for c in checks)
+                can_replan = (
+                    (has_failed or (not has_passed and has_inconclusive))
+                    and solver_output.get("status") != "no_solution"
+                    and len(evidence_items) > 0
+                    and budget.usage.retries < budget.budget.max_retries
+                    and budget.usage.retrieval_iterations < budget.budget.max_retrieval_iterations
+                )
+                if can_replan:
+                    budget.consume_retry()
+                    emit(
+                        "run.replanning",
+                        {"retry": budget.usage.retries, "reason": "verification_failed_or_inconclusive"},
+                    )
+                    transition(RunStatus.RETRIEVING)
+                    _run_retrieval(top_k=8)
+                    continue
+                break
 
             if solver_output.get("status") == "no_solution":
                 final_run_status = RunStatus.INCONCLUSIVE

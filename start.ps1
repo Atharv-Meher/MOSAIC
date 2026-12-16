@@ -29,6 +29,12 @@ $ApiProc = Start-Process -FilePath "python" `
     -WorkingDirectory $RootDir `
     -PassThru -NoNewWindow
 
+Write-Host "[MOSAIC] Starting MOSAIC background worker ..." -ForegroundColor Green
+$WorkerProc = Start-Process -FilePath "python" `
+    -ArgumentList "-m", "services.worker.main" `
+    -WorkingDirectory $RootDir `
+    -PassThru -NoNewWindow
+
 Write-Host "[MOSAIC] Starting Next.js workbench on http://localhost:3000 ..." -ForegroundColor Green
 $WebProc = Start-Process -FilePath "npm.cmd" `
     -ArgumentList "run", "dev" `
@@ -40,16 +46,18 @@ Write-Host "  MOSAIC 2.0 is running:" -ForegroundColor Yellow
 Write-Host "    Workbench UI : http://localhost:3000"
 Write-Host "    API Docs     : http://localhost:8000/docs"
 Write-Host "    Health Check : http://localhost:8000/health/ready"
+Write-Host "    Worker       : active (services.worker.main)"
 Write-Host ""
-Write-Host "  Press Ctrl+C to stop both services." -ForegroundColor DarkGray
+Write-Host "  Press Ctrl+C to stop all services." -ForegroundColor DarkGray
 
 try {
-    while (-not $ApiProc.HasExited -and -not $WebProc.HasExited) {
+    while (-not $ApiProc.HasExited -and -not $WorkerProc.HasExited -and -not $WebProc.HasExited) {
         Start-Sleep -Seconds 1
     }
 }
 finally {
     Write-Host "`n[MOSAIC] Shutting down services..." -ForegroundColor Cyan
     if (-not $ApiProc.HasExited) { Stop-Process -Id $ApiProc.Id -Force -ErrorAction SilentlyContinue }
+    if (-not $WorkerProc.HasExited) { Stop-Process -Id $WorkerProc.Id -Force -ErrorAction SilentlyContinue }
     if (-not $WebProc.HasExited) { Stop-Process -Id $WebProc.Id -Force -ErrorAction SilentlyContinue }
 }

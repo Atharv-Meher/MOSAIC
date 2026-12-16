@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     max_tool_calls: int = Field(default=20, ge=1, le=100)
     max_retrieval_iterations: int = Field(default=3, ge=0, le=10)
     max_concurrent_runs_per_user: int = Field(default=2, ge=1, le=20)
+    run_inprocess_worker: bool = False
 
     auth_disabled_demo_mode: bool = True
     demo_user_id: str = "00000000-0000-4000-8000-000000000001"

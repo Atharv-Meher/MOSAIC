@@ -40,6 +40,7 @@ from mosaic_core.ingestion.storage import LocalObjectStorage, ObjectStorage
 from mosaic_core.ingestion.validator import validate_upload
 from mosaic_core.ir.compiler import validate_ir_against_schema
 from mosaic_core.observability.telemetry import get_logger
+from mosaic_core.orchestration.queue import enqueue_run_id
 from mosaic_core.persistence.db import check_db_ready, create_db_engine, ensure_user_exists, init_db
 from mosaic_core.persistence.models import (
     ArtifactRow,
@@ -118,10 +119,11 @@ class AppContainer:
 def create_app(
     settings: Settings | None = None,
     *,
-    run_inprocess_worker: bool = True,
+    run_inprocess_worker: bool | None = None,
 ) -> FastAPI:
     cfg = settings or get_settings()
-    container = AppContainer(cfg, run_inprocess_worker=run_inprocess_worker)
+    inprocess = cfg.run_inprocess_worker if run_inprocess_worker is None else run_inprocess_worker
+    container = AppContainer(cfg, run_inprocess_worker=inprocess)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -199,6 +201,7 @@ def create_app(
         raise UnauthorizedError("Authentication required")
 
     def _enqueue_run(run_id: str) -> None:
+        enqueue_run_id(run_id, container.settings.redis_url)
         if container.run_inprocess_worker:
             container.executor.submit(
                 process_run,
@@ -625,6 +628,8 @@ def create_app(
 
         r.ir_json = body.ir
         r.ir_json["validation"] = {"status": "valid", "issues": []}
+        r.status = RunStatus.QUEUED.value
+        r.result_json = None
         db.commit()
 
         _enqueue_run(r.id)

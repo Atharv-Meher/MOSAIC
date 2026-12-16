@@ -8,6 +8,7 @@ from mosaic_core.orchestration.controller import (
     WorkflowOrchestrator,
     score_adaptive_actions,
 )
+from mosaic_core.orchestration.queue import dequeue_run_id, enqueue_run_id
 
 __all__ = [
     "AdaptiveDecision",
@@ -16,5 +17,7 @@ __all__ = [
     "ExecutionOutput",
     "WorkflowOrchestrator",
     "assert_transition",
+    "dequeue_run_id",
+    "enqueue_run_id",
     "score_adaptive_actions",
 ]

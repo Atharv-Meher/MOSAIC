@@ -90,3 +90,45 @@ def test_ac4_killed_worker_reconciler_marks_run_failed(tmp_path: Path) -> None:
     res = client.get(f"/api/v1/runs/{run_id}/result").json()
     assert res["status"] == "failed"
     assert res["verification"] == []
+
+
+def test_worker_atomic_claim_prevents_double_execution(tmp_path: Path) -> None:
+    from services.worker.processor import process_run
+
+    settings = Settings(
+        app_env="test",
+        database_url=f"sqlite:///{tmp_path / 'claim.db'}",
+        object_storage_endpoint=f"local://{tmp_path / 'store'}",
+    )
+    app = create_app(settings)
+    assert app.state.container.run_inprocess_worker is False
+    client = TestClient(app)
+    container = app.state.container
+
+    ws_id = client.post("/api/v1/workspaces", json={"name": "Worker Claim WS"}).json()["id"]
+    prob_id = client.post(
+        "/api/v1/problems",
+        json={"workspace_id": ws_id, "instruction": "Solve for x: 2*x = 10", "artifact_ids": []},
+    ).json()["id"]
+    run_id = client.post(f"/api/v1/problems/{prob_id}/runs", json={"workflow": "baseline"}).json()["id"]
+
+    # Remains queued until worker claims it
+    assert client.get(f"/api/v1/runs/{run_id}").json()["status"] == "queued"
+
+    s1 = process_run(
+        run_id=run_id,
+        session_factory=container.session_factory,
+        storage=container.storage,
+        settings=settings,
+    )
+    s2 = process_run(
+        run_id=run_id,
+        session_factory=container.session_factory,
+        storage=container.storage,
+        settings=settings,
+    )
+    assert s1 == RunStatus.SUCCEEDED
+    assert s2 == RunStatus.SUCCEEDED
+    # Events and tool calls were emitted only once
+    events = client.get(f"/api/v1/runs/{run_id}/events").json()["items"]
+    assert sum(1 for e in events if e["type"] == "run.started") == 1
