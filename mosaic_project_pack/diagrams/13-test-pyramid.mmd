@@ -1,6 +1,0 @@
-flowchart TB
-  E2E[Small number of end-to-end journey tests]
-  INT[Integration: API, DB, queue, worker, provider adapter]
-  COMP[Component: IR compiler, retrieval, solvers, verifier]
-  UNIT[Unit: validators, parsers, budgets, metrics, state transitions]
-  UNIT --> COMP --> INT --> E2E
