@@ -59,6 +59,7 @@ def test_openapi_paths_implemented_by_fastapi(tmp_path: Path) -> None:
     app = create_app(
         Settings(
             app_env="test",
+            model_provider="mock",
             database_url=f"sqlite:///{tmp_path / 'contract.db'}",
             object_storage_endpoint=f"local://{tmp_path / 'store'}",
         ),

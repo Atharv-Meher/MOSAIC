@@ -133,6 +133,7 @@ def process_run(
             created_at=problem_row.created_at,
         )
         budget_cfg = run_row.config_json.get("budget", {})
+        run_model_name = run_row.config_json.get("model_name")
         run = Run(
             id=UUID(run_row.id),
             problem_id=UUID(run_row.problem_id),
@@ -198,7 +199,7 @@ def process_run(
             problem=problem,
             artifacts=loaded_artifacts,
             storage=storage,
-            model_adapter=build_model_adapter(settings),
+            model_adapter=build_model_adapter(settings, model_name_override=run_model_name),
             settings=settings,
             ir_override=ir_override,
             on_event=_on_event,

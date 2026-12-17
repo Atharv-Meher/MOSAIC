@@ -36,6 +36,9 @@ services:
       DATABASE_URL: postgresql+psycopg://mosaic:mosaic_dev_password@postgres:5432/mosaic
       REDIS_URL: redis://redis:6379/0
       OBJECT_STORAGE_ENDPOINT: local:///data/storage
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8000:8000"
     volumes:
@@ -56,6 +59,9 @@ services:
       DATABASE_URL: postgresql+psycopg://mosaic:mosaic_dev_password@postgres:5432/mosaic
       REDIS_URL: redis://redis:6379/0
       OBJECT_STORAGE_ENDPOINT: local:///data/storage
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - mosaic_storage:/data/storage
     mem_limit: 1g

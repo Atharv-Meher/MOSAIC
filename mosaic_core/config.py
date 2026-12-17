@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     model_provider: Literal["mock", "gemini", "openai", "anthropic", "ollama"] = "mock"
     model_api_key: str = ""
     model_name: str = "mosaic-heuristic-v1"
+    ollama_base_url: str = "http://localhost:11434"
     embedding_model: str = "mosaic-tfidf-dense-v1"
 
     max_upload_mb: int = Field(default=20, ge=1, le=200)

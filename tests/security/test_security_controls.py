@@ -27,6 +27,7 @@ def _make_pdf_bytes(pages: int, text: str = "Sample equation: y = 2*x + 1") -> b
 def test_cross_tenant_isolation(tmp_path: Path) -> None:
     settings = Settings(
         app_env="test",
+        model_provider="mock",
         auth_disabled_demo_mode=False,
         api_token_secret="test-secret-key-1234",
         database_url=f"sqlite:///{tmp_path / 'sec.db'}",
@@ -71,6 +72,7 @@ def test_cross_tenant_isolation(tmp_path: Path) -> None:
 def test_malformed_oversized_and_archive_uploads_rejected(tmp_path: Path) -> None:
     settings = Settings(
         app_env="test",
+        model_provider="mock",
         max_upload_mb=1,
         max_pdf_pages=2,
         database_url=f"sqlite:///{tmp_path / 'up.db'}",

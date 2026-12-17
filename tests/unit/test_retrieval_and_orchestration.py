@@ -172,7 +172,7 @@ def test_replanning_loop_and_single_retrieval_call(tmp_path, monkeypatch) -> Non
             artifacts=[(ok_art, ok_bytes)],
             storage=storage,
             model_adapter=MockModelAdapter(),
-            settings=Settings(app_env="test"),
+            settings=Settings(app_env="test", model_provider="mock"),
         )
     )
     retrieve_calls = [tc for tc in out.tool_calls if tc.tool_name == "retrieve_evidence"]
@@ -210,7 +210,7 @@ def test_replanning_loop_and_single_retrieval_call(tmp_path, monkeypatch) -> Non
             artifacts=[(ok_art, ok_bytes)],
             storage=storage,
             model_adapter=MockModelAdapter(),
-            settings=Settings(app_env="test"),
+            settings=Settings(app_env="test", model_provider="mock"),
         )
     )
     assert out2.final_status == RunStatus.SUCCEEDED

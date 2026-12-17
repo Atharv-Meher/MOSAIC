@@ -39,6 +39,7 @@ from mosaic_core.domain.models import (
 from mosaic_core.ingestion.storage import LocalObjectStorage, ObjectStorage
 from mosaic_core.ingestion.validator import validate_upload
 from mosaic_core.ir.compiler import validate_ir_against_schema
+from mosaic_core.models.adapter import OLLAMA_SUPPORTED_MODELS, build_model_adapter
 from mosaic_core.observability.telemetry import get_logger
 from mosaic_core.orchestration.queue import enqueue_run_id
 from mosaic_core.persistence.db import check_db_ready, create_db_engine, ensure_user_exists, init_db
@@ -78,6 +79,7 @@ class BudgetInput(BaseModel):
 
 class CreateRunRequest(BaseModel):
     workflow: WorkflowMode = WorkflowMode.BASELINE
+    model_name: str | None = Field(default=None, max_length=120)
     budget: BudgetInput = Field(default_factory=BudgetInput)
 
 
@@ -224,12 +226,16 @@ def create_app(
                 status_code=503,
                 content={"status": "unavailable", "database": "down"},
             )
+        adapter_health = build_model_adapter(container.settings).health()
         return JSONResponse(
             status_code=200,
             content={
                 "status": "ready",
                 "database": "ok",
                 "model_provider": container.settings.model_provider,
+                "model_name": adapter_health.get("model", container.settings.model_name),
+                "model_status": adapter_health.get("status", "ok"),
+                "available_models": list(OLLAMA_SUPPORTED_MODELS),
             },
         )
 
@@ -521,7 +527,10 @@ def create_app(
             status=RunStatus.QUEUED.value,
             workflow=req.workflow.value,
             workflow_version="0.1.0",
-            config_json={"budget": req.budget.model_dump(mode="json")},
+            config_json={
+                "budget": req.budget.model_dump(mode="json"),
+                **({"model_name": req.model_name} if req.model_name else {}),
+            },
             budget_usage_json={},
             trace_id=trace_id,
             idempotency_key=idempotency_key,

@@ -90,7 +90,12 @@ const TERMINAL = new Set(["succeeded", "unsupported", "inconclusive", "failed", 
 export default function MosaicWorkbenchPage() {
   const [activeTab, setActiveTab] = useState<TabId>("studio");
   const [rightTab, setRightTab] = useState<RightTab>("verification");
-  const [health, setHealth] = useState<{ status: string; model_provider?: string } | null>(null);
+  const [health, setHealth] = useState<{
+    status: string;
+    model_provider?: string;
+    model_name?: string;
+    available_models?: string[];
+  } | null>(null);
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>("");
@@ -100,6 +105,7 @@ export default function MosaicWorkbenchPage() {
   const [instruction, setInstruction] = useState<string>(EXAMPLE_TASKS[0].instruction);
   const [domain, setDomain] = useState<RequestedDomain>("auto");
   const [workflowChoice, setWorkflowChoice] = useState<WorkflowType | "compare">("baseline");
+  const [modelChoice, setModelChoice] = useState<string>("");
   const [maxWallTime, setMaxWallTime] = useState<number>(180);
   const [maxToolCalls, setMaxToolCalls] = useState<number>(20);
   const [maxModelCalls, setMaxModelCalls] = useState<number>(5);
@@ -271,13 +277,17 @@ export default function MosaicWorkbenchPage() {
 
       if (workflowChoice === "compare") {
         const [rBase, rAdapt] = await Promise.all([
-          createRun(prob.id, { workflow: "baseline", budget }),
-          createRun(prob.id, { workflow: "adaptive", budget }),
+          createRun(prob.id, { workflow: "baseline", budget, modelName: modelChoice || undefined }),
+          createRun(prob.id, { workflow: "adaptive", budget, modelName: modelChoice || undefined }),
         ]);
         setCurrentRun(rBase);
         setCompareRun(rAdapt);
       } else {
-        const r = await createRun(prob.id, { workflow: workflowChoice, budget });
+        const r = await createRun(prob.id, {
+          workflow: workflowChoice,
+          budget,
+          modelName: modelChoice || undefined,
+        });
         setCurrentRun(r);
       }
       setActiveTab("studio");
@@ -369,7 +379,7 @@ export default function MosaicWorkbenchPage() {
 
         <div className="row">
           <span className="mono" style={{ fontSize: "0.75rem", color: "#cbd5e1" }}>
-            API: {health ? `${health.status} (${health.model_provider || "mock"})` : "checking..."}
+            API: {health ? `${health.status} (${health.model_provider || "mock"} · ${health.model_name || "default"})` : "checking..."}
           </span>
         </div>
       </header>
@@ -617,6 +627,27 @@ export default function MosaicWorkbenchPage() {
                     <option value="compare">Compare Both (Journey C)</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="field-label" htmlFor="model-select">
+                  Vision / Model
+                </label>
+                <select
+                  id="model-select"
+                  className="select"
+                  value={modelChoice}
+                  onChange={(e) => setModelChoice(e.target.value)}
+                >
+                  <option value="">
+                    Server default ({health?.model_name || "qwen3-vl:2b"})
+                  </option>
+                  {(health?.available_models || ["qwen3-vl:2b", "qwen3-vl:4b"]).map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid-2" style={{ gap: "0.5rem" }}>

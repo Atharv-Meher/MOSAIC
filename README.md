@@ -32,7 +32,7 @@ MOSAIC is a multimodal AI engineering workbench that converts technical images, 
 - Production multi-tenant enterprise RBAC and billing.
 
 ## Known Limitations
-- Default `MODEL_PROVIDER=mock` uses deterministic CPU-first OpenCV and instruction-parsing adapters rather than an external Vision-Language Model; configure `MODEL_PROVIDER=gemini` and `MODEL_API_KEY` to enable live VLM perception.
+- Default local configuration uses **Ollama** (`MODEL_PROVIDER=ollama`, `MODEL_NAME=qwen3-vl:2b`, with `qwen3-vl:4b` selectable per run or via `MODEL_NAME`) alongside OpenCV/text perception; set `MODEL_PROVIDER=mock` for offline deterministic CPU-only execution without Ollama, or `MODEL_PROVIDER=gemini` with `MODEL_API_KEY`.
 - Unsupported mathematical domains explicitly return `unsupported` or `needs_input` rather than fabricating answers.
 - Benchmark results in `benchmarks/reports/latest_benchmark_report.json` are measured on synthetic ground-truth fixtures (`MOSAIC-Bench`).
 

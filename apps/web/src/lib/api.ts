@@ -68,7 +68,13 @@ export function getApiBaseUrl(): string {
   return API_BASE;
 }
 
-export async function checkHealth(): Promise<{ status: string; model_provider?: string }> {
+export async function checkHealth(): Promise<{
+  status: string;
+  model_provider?: string;
+  model_name?: string;
+  model_status?: string;
+  available_models?: string[];
+}> {
   return requestJson("/health/ready");
 }
 
@@ -111,12 +117,16 @@ export async function createProblem(params: {
 
 export async function createRun(
   problemId: string,
-  params: { workflow: WorkflowType; budget: RunBudget; idempotencyKey?: string }
+  params: { workflow: WorkflowType; budget: RunBudget; modelName?: string; idempotencyKey?: string }
 ): Promise<Run> {
   return requestJson(`/api/v1/problems/${problemId}/runs`, {
     method: "POST",
     headers: params.idempotencyKey ? { "Idempotency-Key": params.idempotencyKey } : undefined,
-    body: JSON.stringify({ workflow: params.workflow, budget: params.budget }),
+    body: JSON.stringify({
+      workflow: params.workflow,
+      budget: params.budget,
+      ...(params.modelName ? { model_name: params.modelName } : {}),
+    }),
   });
 }
 

@@ -17,6 +17,7 @@ from services.worker.processor import reconcile_stale_runs
 def test_idempotency_and_workspace_deletion_cascade(tmp_path: Path) -> None:
     settings = Settings(
         app_env="test",
+        model_provider="mock",
         database_url=f"sqlite:///{tmp_path / 'int.db'}",
         object_storage_endpoint=f"local://{tmp_path / 'store'}",
     )
@@ -62,6 +63,7 @@ def test_idempotency_and_workspace_deletion_cascade(tmp_path: Path) -> None:
 def test_ac4_killed_worker_reconciler_marks_run_failed(tmp_path: Path) -> None:
     settings = Settings(
         app_env="test",
+        model_provider="mock",
         database_url=f"sqlite:///{tmp_path / 'rec.db'}",
         object_storage_endpoint=f"local://{tmp_path / 'store'}",
     )
@@ -97,6 +99,7 @@ def test_worker_atomic_claim_prevents_double_execution(tmp_path: Path) -> None:
 
     settings = Settings(
         app_env="test",
+        model_provider="mock",
         database_url=f"sqlite:///{tmp_path / 'claim.db'}",
         object_storage_endpoint=f"local://{tmp_path / 'store'}",
     )

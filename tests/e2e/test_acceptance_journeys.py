@@ -46,6 +46,7 @@ def _linear_csv() -> bytes:
 def test_e2e_ac1_geometry_with_manual_ir_correction(tmp_path: Path) -> None:
     settings = Settings(
         app_env="test",
+        model_provider="mock",
         database_url=f"sqlite:///{tmp_path / 'e2e1.db'}",
         object_storage_endpoint=f"local://{tmp_path / 'store'}",
     )
@@ -108,6 +109,7 @@ def test_e2e_ac1_geometry_with_manual_ir_correction(tmp_path: Path) -> None:
 def test_e2e_ac2_pdf_plus_csv_regression_and_provenance(tmp_path: Path) -> None:
     settings = Settings(
         app_env="test",
+        model_provider="mock",
         database_url=f"sqlite:///{tmp_path / 'e2e2.db'}",
         object_storage_endpoint=f"local://{tmp_path / 'store'}",
     )
@@ -163,6 +165,7 @@ def test_e2e_ac2_pdf_plus_csv_regression_and_provenance(tmp_path: Path) -> None:
 def test_e2e_ac3_baseline_vs_adaptive_comparison(tmp_path: Path) -> None:
     settings = Settings(
         app_env="test",
+        model_provider="mock",
         database_url=f"sqlite:///{tmp_path / 'e2e3.db'}",
         object_storage_endpoint=f"local://{tmp_path / 'store'}",
     )

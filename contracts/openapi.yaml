@@ -111,6 +111,7 @@ paths:
               type: object
               properties:
                 workflow: { type: string, enum: [baseline, adaptive], default: baseline }
+                model_name: { type: [string, 'null'], maxLength: 120 }
                 budget:
                   type: object
                   properties:
